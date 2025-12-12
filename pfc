@@ -1,0 +1,123 @@
+import random
+import json
+import os
+from collections import defaultdict
+
+class MarkovAI:
+    def __init__(self, n_gram_order=2, fichier_cerveau="cerveau_ia.json"):
+        self.order = n_gram_order
+        self.fichier_cerveau = fichier_cerveau
+        self.counts = defaultdict(lambda: defaultdict(int))
+        self.history = "" 
+    
+    def train(self, data_sequence):
+        # Même fonction qu'avant
+        for i in range(len(data_sequence) - self.order):
+            sequence = data_sequence[i : i + self.order]
+            next_move = data_sequence[i + self.order]
+            self.counts[sequence][next_move] += 1
+            
+    def predict_and_play(self):
+        # Même fonction qu'avant (logique de jeu)
+        if len(self.history) < self.order:
+            return random.choice(['P', 'F', 'C'])
+        recent_seq = self.history[-self.order:]
+        if recent_seq not in self.counts:
+            return random.choice(['P', 'F', 'C'])
+        possible_moves = self.counts[recent_seq]
+        predicted_human_move = max(possible_moves, key=possible_moves.get)
+        winning_moves = {'P': 'F', 'F': 'C', 'C': 'P'}
+        return winning_moves[predicted_human_move]
+
+    def update_history(self, human_move):
+        self.history += human_move
+        # On apprend en temps réel (Reinforcement)
+        if len(self.history) > self.order + 1:
+             seq = self.history[-self.order-1 : -1]
+             move = self.history[-1]
+             self.counts[seq][move] += 1
+
+    # --- NOUVELLES FONCTIONS ---
+
+    def sauvegarder_cerveau(self):
+        """Convertit le defaultdict en dictionnaire standard et sauvegarde en JSON"""
+        print(f"Sauvegarde des connaissances dans {self.fichier_cerveau}...")
+        # json ne sait pas sauvegarder un 'defaultdict', on le convertit en dict normal
+        data_to_save = {k: dict(v) for k, v in self.counts.items()}
+        
+        try:
+            with open(self.fichier_cerveau, 'w') as f:
+                json.dump(data_to_save, f, indent=4) # indent=4 pour que ce soit joli à lire
+            print("Sauvegarde réussie !")
+        except Exception as e:
+            print(f"Erreur lors de la sauvegarde : {e}")
+
+    def charger_cerveau(self):
+        """Charge les connaissances depuis le fichier JSON s'il existe"""
+        if not os.path.exists(self.fichier_cerveau):
+            print("Aucun cerveau existant trouvé. L'IA commence à zéro.")
+            return
+
+        print(f"Chargement du cerveau depuis {self.fichier_cerveau}...")
+        try:
+            with open(self.fichier_cerveau, 'r') as f:
+                data_loaded = json.load(f)
+                
+            # On doit remettre les données dans notre structure defaultdict
+            for seq, moves in data_loaded.items():
+                for move, count in moves.items():
+                    self.counts[seq][move] = count
+            print(f"Cerveau chargé ! L'IA connait {len(self.counts)} séquences.")
+            
+        except Exception as e:
+            print(f"Erreur lors du chargement (fichier corrompu ?) : {e}")
+
+# --- Mise à jour de la boucle de jeu ---
+
+def jouer():
+    ai = MarkovAI(n_gram_order=2, fichier_cerveau="cerveau_ia.json")
+    
+    # 1. On charge le cerveau au démarrage
+    ai.charger_cerveau()
+    
+    # Optionnel : Si c'est la toute première fois, on peut entraîner un peu
+    if len(ai.counts) == 0:
+        print("Premier lancement : Entraînement initial...")
+        fake_data = "PFC" * 20 + "PPF" * 20
+        ai.train(fake_data)
+
+    scores = {'IA': 0, 'Humain': 0}
+    mapping = {'P': 'Pierre', 'F': 'Feuille', 'C': 'Ciseaux'}
+
+    print("\n--- JEU (Tapez 'Q' pour quitter et sauvegarder) ---")
+    
+    while True:
+        user_input = input("\nVotre coup (P/F/C) : ").upper()
+        if user_input == 'Q':
+            break
+        if user_input not in ['P', 'F', 'C']:
+            continue
+
+        ai_move = ai.predict_and_play()
+        
+        print(f"IA: {mapping[ai_move]} vs Vous: {mapping[user_input]}")
+        
+        if ai_move == user_input:
+            print("-> Égalité")
+        elif (ai_move == 'P' and user_input == 'C') or \
+             (ai_move == 'F' and user_input == 'P') or \
+             (ai_move == 'C' and user_input == 'F'):
+            print("-> L'IA gagne !")
+            scores['IA'] += 1
+        else:
+            print("-> Vous gagnez !")
+            scores['Humain'] += 1
+
+        ai.update_history(user_input)
+
+    # 2. À la fin du jeu, on sauvegarde !
+    ai.sauvegarder_cerveau()
+    print(f"Score final : {scores}")
+
+if __name__ == "__main__":
+    jouer()
